@@ -1,5 +1,12 @@
+using System.Reflection;
 using DraftAnalyzer.Core.Importing;
 using DraftAnalyzer.Core.Models;
+
+string version = Assembly.GetExecutingAssembly()
+    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+Console.WriteLine($"DraftAnalyzer {version}");
+if (args is ["--version"])
+    return 0;
 
 CliOptions options;
 try

@@ -1,6 +1,12 @@
 # DraftAnalyzer
 
+**Version 2.0.0 - [Beta]**
+
+Version 2 follows the original analyzer (v1).
+
 Parse Pokémon Showdown draft-league seasons into rosters, matches, games, and ordered battle events. The .NET 8 core library can also serve a future XAML app.
+
+The CLI prints the version at startup. To check it without importing a season, run `dotnet run --project src/DraftAnalyzer.Cli -- --version`.
 
 ## Import a season
 

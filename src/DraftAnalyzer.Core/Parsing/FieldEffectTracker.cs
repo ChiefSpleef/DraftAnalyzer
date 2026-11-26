@@ -48,7 +48,10 @@ internal static class FieldEffectTracker
         }
         else if (index < 0)
         {
-            next.Add(new FieldEffect(name, Classify(name, sideScoped), side));
+            var effect = new FieldEffect(name, Classify(name, sideScoped), side);
+            if (effect.Kind == FieldEffectKind.Terrain)
+                next.RemoveAll(existing => existing.Kind == FieldEffectKind.Terrain);
+            next.Add(effect);
         }
         else if (name is "Spikes" or "Toxic Spikes")
         {
