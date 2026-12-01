@@ -54,20 +54,42 @@ Membership queries work even without replays for that week. Use `player.GetTeam(
 
 `BattleReplay.Damage` contains one `DamageEvent` per active Pokémon's [`-damage` announcement](https://github.com/smogon/pokemon-showdown/blob/master/sim/SIM-PROTOCOL.md#minor-actions). `Amount` is the HP percentage before the event minus the percentage after it; it measures percentage points of HP lost. Spread targets and repeated hits have individual records linked to the same move. A displayed HP value can stay unchanged because of rounding, so a record can have an amount of zero.
 
-The initial attribution rule follows the original parser: untagged damage belongs to the current move. A new move replaces that context; a replay spacer (`|`), turn boundary, switch, inability to move, or upkeep clears it. Tagged damage retains its `Cause` (for example, `Recoil`, `brn`, or `item: Life Orb`) and original arguments, with no attacking move assigned. Damage without a current move also remains uncredited. `Source` is the linked move's user, or null. `IsFriendlyFire` identifies direct damage to the user's own team.
+Direct attack attribution follows the original parser: untagged damage belongs to the current move. A new move replaces that context; a replay spacer (`|`), turn boundary, switch, inability to move, or upkeep clears it. Persistent effects provide a separate attribution path for delayed and residual damage. `Cause` and original replay arguments remain available.
+
+Each damage event has `Credits`, with one contribution per source application. A credit identifies its source Pokémon, source team, originating move when known, effect when applicable, and credited amount. Use these contributions when summing damage dealt: a single HP-loss event can have multiple contributors. `Source` is a convenience property returning a Pokémon only when all contributions have the same source. `IsFriendlyFire` indicates that at least one contribution comes from the target's team.
 
 ```csharp
 BattleReplay game = league.GetGames(1)[0];
 Player pokemon = league.Players["Squirtle"];
 
-double damageDealt = game.Damage
-    .Where(hit => hit.Source == pokemon && !hit.IsFriendlyFire)
-    .Sum(hit => hit.Amount);
+double damageDealt = (from hit in game.Damage
+                     from credit in hit.Credits
+                     where credit.Source == pokemon && credit.SourceTeam != hit.TargetTeam
+                     select credit.Amount).Sum();
 double damageTaken = game.Damage
     .Where(hit => hit.Target == pokemon)
     .Sum(hit => hit.Amount);
 ```
 
-Damage taken includes recorded recoil, status, weather, and other tagged HP loss. Future Sight and Doom Desire resolution clear the current move; their damage is recorded without attacker credit until delayed attacks are linked to their original uses. Healing and `-sethp` announcements update HP snapshots without creating damage records. Benched HP and damage to substitutes are not measured by the current active-HP model. The measurements retain the precision available in the replay; rounded public HP cannot reveal exact HP loss. Setup damage uses turn 0.
+Damage taken includes recorded recoil, status, weather, and other tagged HP loss. Healing and `-sethp` announcements update HP snapshots without creating damage records. Benched HP and damage to substitutes are not measured by the current active-HP model. The measurements retain the precision available in the replay; rounded public HP cannot reveal exact HP loss. Setup damage uses turn 0.
+
+## Persistent damage effects
+
+`BattleReplay.DamagingEffects` retains each confirmed application, including after removal, replacement, resolution, or the end of the battle. An application has its source, original move when known, application event and turn, scope, ending event and reason, and caused `DamageEvents`. `CreditedDamage` sums that application's contributions; summing the full amounts of its shared damage events would count other contributors' shares too. These histories live outside immutable battle-state snapshots.
+
+Supported applications are Future Sight and Doom Desire, Spikes (one application per layer), Stealth Rock, Steelsurge, damaging major statuses (`brn`, `psn`, `tox`), and weather. Status histories follow the Pokémon across switches. Weather replacement creates a new application; hazard removal ends existing layers. Court Change transfers active hazard ownership maps while retaining the original setter and `AppliedSide` in each historical record. Sources are nullable when the replay does not establish an owner. Toxic Spikes setter attribution, binding moves, and item/ability damage need further attribution support; their observed damage remains recorded.
+
+Delayed applications require a successful `-start` confirmation; failed uses create no effect. Future Sight and Doom Desire are grouped separately by their use turn and resolve two turns later. [Showdown announces the user at application and the affected slot at resolution](https://github.com/smogon/pokemon-showdown/blob/master/data/conditions.ts#L377-L430). The original user remains the source even after switching out, and the occupant at resolution receives the damage.
+
+For multiple confirmed users of the same delayed move on the same turn:
+
+- With users on opposing sides, the number of resolutions on each side must match the opposing users. Matching groups share damage only among opposing users.
+- With users on the same side and no recorded ally target, those users share each resolved damage event equally.
+- Explicit ally targets use a unique recorded slot mapping when available; ambiguous mappings require review.
+- Resolution announcements count even when an attack is immune or misses and causes no HP loss.
+
+Spikes damage is divided equally among active layers. Repeated placements by one Pokémon give that Pokémon one contribution per layer. Shared amounts are rounded to hundredths using midpoint rounding away from zero, with no preference for earlier setters. Single-source amounts retain their original precision. Observed `DamageEvent.Amount` is unchanged; `RoundingDifference` exposes the difference between that amount and the sum of rounded credits (for example, 10 split three ways gives 3.33 each and a difference of 0.01). `UnattributedAmount` exposes damage without a known source.
+
+Ambiguous delayed resolutions retain their observed damage and receive no attacker credit. `BattleReplay.NeedsManualReview` and `ReviewIssues` flag them without stopping season import. Each issue includes a code, explanation, and original events for later inspection; the CLI also prints the flagged game and issue.
 
 Run the package-free regression checks with `dotnet run --project tests/DraftAnalyzer.Core.Tests`.

@@ -10,7 +10,7 @@ var checks = new (string Name, Action Run)[]
     ("Faints preserve the attacker and remaining spread targets", Faints),
     ("Delayed attacks do not inherit the current move", DelayedDamage),
     ("Setup damage and game boundaries", SetupDamage)
-};
+}.Concat(EffectTrackingTests.Cases).ToArray();
 
 foreach (var check in checks)
 {
@@ -196,6 +196,7 @@ static void DelayedDamage()
             """));
         Check(game.Damage[0].Source is not null && game.Damage[1].Source is null,
             $"{delayedMove} was credited to an unrelated move.");
+        Check(game.NeedsManualReview, "An unmatched delayed resolution was not flagged.");
         Near(50, game.Damage[1].Amount);
     }
 }

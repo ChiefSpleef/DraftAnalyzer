@@ -11,6 +11,11 @@ public sealed record DamageEvent(
     MoveAction? Move,
     string? Cause)
 {
-    public Player? Source => Move?.User;
-    public bool IsFriendlyFire => Move is not null && Move.Team == TargetTeam;
+    public IReadOnlyList<DamageCredit> Credits { get; internal set; } = Array.Empty<DamageCredit>();
+    public Player? Source => Credits.Count == 0 ? Move?.User :
+        Credits.All(credit => credit.Source == Credits[0].Source) ? Credits[0].Source : null;
+    public bool IsFriendlyFire => Credits.Any(credit => credit.SourceTeam == TargetTeam);
+    public double UnattributedAmount => Credits.Count == 0 ? Amount :
+        Credits.Where(credit => credit.Source is null).Sum(credit => credit.Amount);
+    public double RoundingDifference => Credits.Count == 0 ? 0 : Amount - Credits.Sum(credit => credit.Amount);
 }
