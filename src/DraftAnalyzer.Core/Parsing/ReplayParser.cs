@@ -23,6 +23,7 @@ internal static class ReplayParser
         GameKey? game = null;
         GameRoster? roster1 = null;
         GameRoster? roster2 = null;
+        DamageTracker? damageTracker = null;
         int? replayGameNumber = null;
         Team? winner = null;
         bool finished = false;
@@ -73,6 +74,7 @@ internal static class ReplayParser
                             replayGameNumber ?? throw Error("Missing best-of-three game number."));
                         roster1 = league.CreateGameRoster(game, team1);
                         roster2 = league.CreateGameRoster(game, team2);
+                        damageTracker = new DamageTracker(roster1, roster2);
                         foreach (var entry in preview)
                         {
                             GameRoster roster = entry.Side switch
@@ -90,6 +92,12 @@ internal static class ReplayParser
                 continue;
             }
 
+            if (command.Length == 0)
+            {
+                damageTracker!.EndMove();
+                continue;
+            }
+
             if (command == "turn")
             {
                 if (!int.TryParse(Field(2), NumberStyles.None, CultureInfo.InvariantCulture,
@@ -97,6 +105,7 @@ internal static class ReplayParser
                     throw Error("Invalid turn number.");
 
                 FinishTurn();
+                damageTracker!.EndMove();
                 turnNumber = number;
                 turnStart = state;
                 events = new List<GameEvent>();
@@ -180,7 +189,9 @@ internal static class ReplayParser
                 state = new BattleState(board[0], board[1], board[2], board[3], effects);
             }
 
-            events.Add(new GameEvent(command, Array.AsReadOnly(arguments), lineNumber, before, state));
+            var gameEvent = new GameEvent(command, Array.AsReadOnly(arguments), lineNumber, before, state);
+            events.Add(gameEvent);
+            damageTracker!.Apply(gameEvent, turnNumber ?? 0);
             if (command is "win" or "tie")
             {
                 if (command == "win")
@@ -224,7 +235,9 @@ internal static class ReplayParser
 
         return new BattleReplay(game!, roster1!, roster2!, turns.AsReadOnly(), winner)
         {
-            SetupEvents = setup.AsReadOnly()
+            SetupEvents = setup.AsReadOnly(),
+            Moves = damageTracker!.Moves,
+            Damage = damageTracker.Damage
         };
 
         void FinishTurn()

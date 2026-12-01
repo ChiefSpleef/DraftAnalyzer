@@ -47,3 +47,27 @@ Transactions take effect before that week's matches. Old game rosters retain the
 Use `GetGames(week)`, `GetMatches(week)`, or their inclusive `(firstWeek, lastWeek)` overloads on leagues, teams, and players. Player queries include games where the player was rostered, including bench players.
 
 Membership queries work even without replays for that week. Use `player.GetTeam(week)`, `player.GetTeams(firstWeek, lastWeek)`, `team.GetRoster(week)`, or `team.GetRosters(firstWeek, lastWeek)`. A player's team is null during free agency. `League.GetWeek(week)` and `GetWeeks(firstWeek, lastWeek)` return roster, game, and match snapshots together.
+
+## Damage tracking
+
+`BattleReplay.Moves` lists move uses, including moves that miss or deal no damage. Each `MoveAction` identifies its user, team, game, turn, and original `GameEvent`. The event's `Before` snapshot preserves the context when the move was used.
+
+`BattleReplay.Damage` contains one `DamageEvent` per active Pokémon's [`-damage` announcement](https://github.com/smogon/pokemon-showdown/blob/master/sim/SIM-PROTOCOL.md#minor-actions). `Amount` is the HP percentage before the event minus the percentage after it; it measures percentage points of HP lost. Spread targets and repeated hits have individual records linked to the same move. A displayed HP value can stay unchanged because of rounding, so a record can have an amount of zero.
+
+The initial attribution rule follows the original parser: untagged damage belongs to the current move. A new move replaces that context; a replay spacer (`|`), turn boundary, switch, inability to move, or upkeep clears it. Tagged damage retains its `Cause` (for example, `Recoil`, `brn`, or `item: Life Orb`) and original arguments, with no attacking move assigned. Damage without a current move also remains uncredited. `Source` is the linked move's user, or null. `IsFriendlyFire` identifies direct damage to the user's own team.
+
+```csharp
+BattleReplay game = league.GetGames(1)[0];
+Player pokemon = league.Players["Squirtle"];
+
+double damageDealt = game.Damage
+    .Where(hit => hit.Source == pokemon && !hit.IsFriendlyFire)
+    .Sum(hit => hit.Amount);
+double damageTaken = game.Damage
+    .Where(hit => hit.Target == pokemon)
+    .Sum(hit => hit.Amount);
+```
+
+Damage taken includes recorded recoil, status, weather, and other tagged HP loss. Future Sight and Doom Desire resolution clear the current move; their damage is recorded without attacker credit until delayed attacks are linked to their original uses. Healing and `-sethp` announcements update HP snapshots without creating damage records. Benched HP and damage to substitutes are not measured by the current active-HP model. The measurements retain the precision available in the replay; rounded public HP cannot reveal exact HP loss. Setup damage uses turn 0.
+
+Run the package-free regression checks with `dotnet run --project tests/DraftAnalyzer.Core.Tests`.

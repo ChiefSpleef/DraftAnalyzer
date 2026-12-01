@@ -8,4 +8,6 @@ public sealed record BattleReplay(
     Team? Winner)
 {
     public IReadOnlyList<GameEvent> SetupEvents { get; init; } = Array.Empty<GameEvent>();
+    public IReadOnlyList<MoveAction> Moves { get; init; } = Array.Empty<MoveAction>();
+    public IReadOnlyList<DamageEvent> Damage { get; init; } = Array.Empty<DamageEvent>();
 }
