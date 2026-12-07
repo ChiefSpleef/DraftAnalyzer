@@ -10,7 +10,7 @@ var checks = new (string Name, Action Run)[]
     ("Faints preserve the attacker and remaining spread targets", Faints),
     ("Delayed attacks do not inherit the current move", DelayedDamage),
     ("Setup damage and game boundaries", SetupDamage)
-}.Concat(EffectTrackingTests.Cases).ToArray();
+}.Concat(EffectTrackingTests.Cases).Concat(ExplicitDamageOwnerTests.Cases).ToArray();
 
 foreach (var check in checks)
 {
@@ -100,9 +100,11 @@ static void TaggedDamage()
     Near(20, game.Damage.Where(damage => damage.Move is not null).Sum(damage => damage.Amount));
     Check(ReferenceEquals(game.Damage[0].Move, game.Damage[2].Move),
         "An item reaction interrupted the attack.");
-    Check(game.Damage.Where(damage => damage.Cause is not null)
+    Check(game.Damage.Where(damage => damage.Cause is not null && damage.Cause != "item: Rocky Helmet")
         .All(damage => damage.Source is null && damage.Move is null && !damage.IsFriendlyFire),
         "Tagged damage was credited to the attack.");
+    Check(game.Damage[1].Source!.Species == "Pidgey" && game.Damage[1].Move is null,
+        "Rocky Helmet damage was not credited to its explicit owner.");
     Check(game.Damage[1].Cause == "item: Rocky Helmet", "Cause label was lost.");
     Check(game.Damage[^1].Move is null, "Unexplained optional tags were treated as direct damage.");
 }

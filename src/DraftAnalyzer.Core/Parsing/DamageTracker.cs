@@ -83,7 +83,24 @@ internal sealed class DamageTracker
         MoveAction? move = gameEvent.Arguments.Count == 2 && cause is null ? currentMove : null;
         var hit = new DamageEvent(participants.Game, turn, gameEvent,
             before.Player, participants.TeamFor(target), amount, move, cause);
-        if (!effects.Attribute(hit) && move is not null)
+        string? ownerTag = gameEvent.Arguments.FirstOrDefault(argument =>
+            argument == "[of]" || argument.StartsWith("[of] ", StringComparison.Ordinal));
+        if (ownerTag is not null)
+        {
+            string owner = ownerTag["[of]".Length..].Trim();
+            Player? source = participants.Find(gameEvent.Before, owner);
+            Team? sourceTeam = participants.FindTeam(owner);
+            hit.Credits = Array.AsReadOnly(new[]
+            {
+                new DamageCredit(amount, ExplicitSource: source, ExplicitSourceTeam: sourceTeam)
+            });
+            effects.EndAction();
+            if (source is null || sourceTeam is null)
+                effects.ReportIssue(new ReplayReviewIssue("UnresolvedDamageOwner",
+                    $"Cannot uniquely resolve damage owner '{owner}' at replay line {gameEvent.ReplayLine}.",
+                    Array.AsReadOnly(new[] { gameEvent })));
+        }
+        else if (!effects.Attribute(hit) && move is not null)
             hit.Credits = Array.AsReadOnly(new[] { new DamageCredit(amount, move) });
         damage.Add(hit);
     }

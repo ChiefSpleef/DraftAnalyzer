@@ -22,6 +22,7 @@ internal sealed class DamagingEffectTracker
     public IReadOnlyList<ReplayReviewIssue> ReviewIssues => issues.AsReadOnly();
     public void EndAction() => delayed.EndAction();
     public string? DelayedCause(GameEvent gameEvent) => delayed.CauseFor(gameEvent);
+    public void ReportIssue(ReplayReviewIssue issue) => issues.Add(issue);
 
     public void Apply(GameEvent gameEvent, int turn, MoveAction? currentMove)
     {
