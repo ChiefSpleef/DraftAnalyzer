@@ -10,7 +10,8 @@ var checks = new (string Name, Action Run)[]
     ("Faints preserve the attacker and remaining spread targets", Faints),
     ("Delayed attacks do not inherit the current move", DelayedDamage),
     ("Setup damage and game boundaries", SetupDamage)
-}.Concat(EffectTrackingTests.Cases).Concat(ExplicitDamageOwnerTests.Cases).ToArray();
+}.Concat(EffectTrackingTests.Cases).Concat(ExplicitDamageOwnerTests.Cases)
+    .Concat(PersistentMoveTests.Cases).ToArray();
 
 foreach (var check in checks)
 {

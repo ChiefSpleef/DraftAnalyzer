@@ -10,12 +10,14 @@ internal sealed class DamagingEffectTracker
     private readonly Dictionary<(string Name, string Side), List<DamagingEffect>> hazards = new();
     private readonly Dictionary<Player, DamagingEffect> statuses = new();
     private readonly DelayedMoveTracker delayed;
+    private readonly PersistentMoveTracker persistentMoves;
     private DamagingEffect? weather;
 
     public DamagingEffectTracker(ReplayParticipants participants)
     {
         this.participants = participants;
         delayed = new DelayedMoveTracker(participants, effects, issues);
+        persistentMoves = new PersistentMoveTracker(participants, effects, issues);
     }
 
     public IReadOnlyList<DamagingEffect> Effects => effects.AsReadOnly();
@@ -23,11 +25,13 @@ internal sealed class DamagingEffectTracker
     public void EndAction() => delayed.EndAction();
     public string? DelayedCause(GameEvent gameEvent) => delayed.CauseFor(gameEvent);
     public void ReportIssue(ReplayReviewIssue issue) => issues.Add(issue);
+    public void LinkExplicitDamage(DamageEvent damage) => persistentMoves.LinkExplicitDamage(damage);
 
     public void Apply(GameEvent gameEvent, int turn, MoveAction? currentMove)
     {
         participants.Observe(gameEvent);
         delayed.Apply(gameEvent, turn, currentMove);
+        persistentMoves.Apply(gameEvent, turn, currentMove);
         var arguments = gameEvent.Arguments;
         switch (gameEvent.Command)
         {
@@ -86,6 +90,8 @@ internal sealed class DamagingEffectTracker
     public bool Attribute(DamageEvent damage)
     {
         if (delayed.Attribute(damage))
+            return true;
+        if (persistentMoves.Attribute(damage))
             return true;
         string side = damage.Event.Arguments[0][..2];
         string? cause = damage.Cause is { } label ? ReplayParticipants.Name(label) : null;

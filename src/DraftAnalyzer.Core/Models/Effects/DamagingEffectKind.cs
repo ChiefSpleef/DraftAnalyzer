@@ -5,5 +5,6 @@ public enum DamagingEffectKind
     DelayedMove,
     Hazard,
     Status,
-    Weather
+    Weather,
+    PersistentMove
 }

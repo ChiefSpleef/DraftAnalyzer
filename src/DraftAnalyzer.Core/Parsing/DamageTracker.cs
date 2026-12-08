@@ -94,6 +94,7 @@ internal sealed class DamageTracker
             {
                 new DamageCredit(amount, ExplicitSource: source, ExplicitSourceTeam: sourceTeam)
             });
+            effects.LinkExplicitDamage(hit);
             effects.EndAction();
             if (source is null || sourceTeam is null)
                 effects.ReportIssue(new ReplayReviewIssue("UnresolvedDamageOwner",
