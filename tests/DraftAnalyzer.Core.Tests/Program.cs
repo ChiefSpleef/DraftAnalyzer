@@ -11,7 +11,7 @@ var checks = new (string Name, Action Run)[]
     ("Delayed attacks do not inherit the current move", DelayedDamage),
     ("Setup damage and game boundaries", SetupDamage)
 }.Concat(EffectTrackingTests.Cases).Concat(ExplicitDamageOwnerTests.Cases)
-    .Concat(PersistentMoveTests.Cases).ToArray();
+    .Concat(PersistentMoveTests.Cases).Concat(StatusAttributionTests.Cases).ToArray();
 
 foreach (var check in checks)
 {

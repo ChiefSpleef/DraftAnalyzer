@@ -21,10 +21,12 @@ internal sealed class DamageTracker
     public IReadOnlyList<DamagingEffect> Effects => effects.Effects;
     public IReadOnlyList<ReplayReviewIssue> ReviewIssues => effects.ReviewIssues;
 
-    public void EndMove()
+    public void EndMove(bool preserveSwitchIns = false)
     {
         currentMove = null;
         effects.EndAction();
+        if (!preserveSwitchIns)
+            effects.EndStatusContext();
     }
 
     public void Apply(GameEvent gameEvent, int turn)
@@ -54,6 +56,8 @@ internal sealed class DamageTracker
             case "switch":
             case "drag":
             case "replace":
+                EndMove(preserveSwitchIns: true);
+                break;
             case "cant":
             case "upkeep":
                 EndMove();

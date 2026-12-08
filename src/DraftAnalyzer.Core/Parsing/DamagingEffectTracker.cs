@@ -8,7 +8,8 @@ internal sealed class DamagingEffectTracker
     private readonly List<DamagingEffect> effects = new();
     private readonly List<ReplayReviewIssue> issues = new();
     private readonly Dictionary<(string Name, string Side), List<DamagingEffect>> hazards = new();
-    private readonly Dictionary<Player, DamagingEffect> statuses = new();
+    private readonly ToxicSpikesTracker toxicSpikes;
+    private readonly StatusEffectTracker statuses;
     private readonly DelayedMoveTracker delayed;
     private readonly PersistentMoveTracker persistentMoves;
     private DamagingEffect? weather;
@@ -18,6 +19,8 @@ internal sealed class DamagingEffectTracker
         this.participants = participants;
         delayed = new DelayedMoveTracker(participants, effects, issues);
         persistentMoves = new PersistentMoveTracker(participants, effects, issues);
+        toxicSpikes = new ToxicSpikesTracker(participants, effects, issues);
+        statuses = new StatusEffectTracker(participants, toxicSpikes, effects, issues);
     }
 
     public IReadOnlyList<DamagingEffect> Effects => effects.AsReadOnly();
@@ -25,13 +28,25 @@ internal sealed class DamagingEffectTracker
     public void EndAction() => delayed.EndAction();
     public string? DelayedCause(GameEvent gameEvent) => delayed.CauseFor(gameEvent);
     public void ReportIssue(ReplayReviewIssue issue) => issues.Add(issue);
-    public void LinkExplicitDamage(DamageEvent damage) => persistentMoves.LinkExplicitDamage(damage);
+    public void LinkExplicitDamage(DamageEvent damage)
+    {
+        persistentMoves.LinkExplicitDamage(damage);
+        statuses.LinkExplicitDamage(damage);
+    }
+
+    public void EndStatusContext()
+    {
+        toxicSpikes.EndContext();
+        statuses.EndContext();
+    }
 
     public void Apply(GameEvent gameEvent, int turn, MoveAction? currentMove)
     {
         participants.Observe(gameEvent);
         delayed.Apply(gameEvent, turn, currentMove);
         persistentMoves.Apply(gameEvent, turn, currentMove);
+        toxicSpikes.Apply(gameEvent, turn, currentMove);
+        statuses.Apply(gameEvent, turn, currentMove);
         var arguments = gameEvent.Arguments;
         switch (gameEvent.Command)
         {
@@ -62,28 +77,6 @@ internal sealed class DamagingEffectTracker
                 weather = arguments[0] == "none" ? null :
                     Create(arguments[0], DamagingEffectKind.Weather, gameEvent, turn, currentMove);
                 break;
-            case "-status" when arguments.Count > 1 && arguments[1] is "brn" or "psn" or "tox":
-                if (participants.Find(gameEvent.After, arguments[0]) is { } target)
-                {
-                    EndStatus(target, turn, gameEvent, EffectEndReason.Replaced);
-                    statuses[target] = Create(arguments[1], DamagingEffectKind.Status,
-                        gameEvent, turn, currentMove, arguments[0][..2], target);
-                }
-                break;
-            case "-curestatus":
-            case "faint":
-                if (participants.Find(gameEvent.Before, arguments[0]) is { } cured)
-                    EndStatus(cured, turn, gameEvent, EffectEndReason.Removed);
-                break;
-            case "-cureteam":
-                foreach (Player player in statuses.Keys.Where(player => statuses[player].AppliedSide == arguments[0][..2]).ToArray())
-                    EndStatus(player, turn, gameEvent, EffectEndReason.Removed);
-                break;
-            case "switch":
-            case "drag":
-            case "replace":
-                ObserveStatus(gameEvent, turn);
-                break;
         }
     }
 
@@ -93,17 +86,13 @@ internal sealed class DamagingEffectTracker
             return true;
         if (persistentMoves.Attribute(damage))
             return true;
+        if (statuses.Attribute(damage))
+            return true;
         string side = damage.Event.Arguments[0][..2];
         string? cause = damage.Cause is { } label ? ReplayParticipants.Name(label) : null;
         if (cause is not null && hazards.TryGetValue((cause, side), out var layers))
         {
             DamageCreditAllocator.Assign(damage, layers);
-            return true;
-        }
-        if ((cause is "brn" or "psn" or "tox") && statuses.TryGetValue(damage.Target, out var status) &&
-            (cause == status.Name || (cause is "psn" or "tox") && (status.Name is "psn" or "tox")))
-        {
-            DamageCreditAllocator.Assign(damage, new[] { status });
             return true;
         }
         if (weather is not null && cause == weather.Name)
@@ -139,29 +128,4 @@ internal sealed class DamagingEffectTracker
         return effect;
     }
 
-    private void ObserveStatus(GameEvent gameEvent, int turn)
-    {
-        string pokemon = gameEvent.Arguments[0];
-        if (participants.Find(gameEvent.After, pokemon) is not { } player)
-            return;
-        string? status = gameEvent.Arguments[2].Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Skip(1).FirstOrDefault(value => value is "brn" or "psn" or "tox");
-        if (statuses.TryGetValue(player, out var existing) &&
-            (existing.Name == status || existing.Name == "tox" && status == "psn"))
-            return;
-        EndStatus(player, turn, gameEvent, EffectEndReason.Removed);
-        if (status is not null)
-        {
-            var effect = new DamagingEffect(participants.Game, status, DamagingEffectKind.Status,
-                turn, gameEvent, null, null, null, pokemon[..2], target: player);
-            effects.Add(effect);
-            statuses[player] = effect;
-        }
-    }
-
-    private void EndStatus(Player player, int turn, GameEvent gameEvent, EffectEndReason reason)
-    {
-        if (statuses.Remove(player, out var effect))
-            effect.End(turn, gameEvent, reason);
-    }
 }
