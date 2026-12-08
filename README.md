@@ -112,4 +112,35 @@ Spikes damage is divided equally among active layers. Repeated placements by one
 
 Ambiguous delayed resolutions retain their observed damage and receive no attacker credit. `BattleReplay.NeedsManualReview` and `ReviewIssues` flag them without stopping season import. Each issue includes a code, explanation, and original events for later inspection; the CLI also prints the flagged game and issue.
 
+## Conditional damage analytics
+
+`DraftAnalyzer.Core.Analytics` queries the existing credits and snapshots. Damage scope and condition timing are independent:
+
+| Metric | Scope | Timing |
+| --- | --- | --- |
+| Damage during | `All` | `Dealt` |
+| Damage applied during | `All` | `Applied` |
+| Direct damage during | `Direct` | `Dealt` |
+| Direct damage applied during | `Direct` | `Applied` |
+
+`Direct` includes immediate attack damage and confirmed delayed attacks such as Future Sight and Doom Desire. Trapping ticks, status/confusion damage, hazards, weather, and one-off item/ability reactions are indirect, even when their credits retain an originating move.
+
+`Dealt` evaluates the state immediately before HP loss. `Applied` evaluates the state immediately before the confirmed effect application, or the original move for an immediate attack. Once an application qualifies, its later damage qualifies after the condition ends or its source leaves the field. A reaction with no separate application is evaluated when it occurs. Toxic Spikes poison uses the poison application's state; the parent hazard placements remain accessible through `Contributor.OriginEffects`.
+
+```csharp
+using DraftAnalyzer.Core.Analytics;
+
+var games = league.GetGames(1, 9);
+var qualifying = DamageAnalytics.OpponentDamage(
+        games, DamageScope.Direct, ConditionTiming.Applied)
+    .Where(DamageConditions.SourceSideHas("Tailwind"));
+var leaders = DamageAnalytics.RankPlayers(qualifying);
+```
+
+Change the two enum values to select any of the four metrics. `OpponentDamage` yields one `DamageContext` per known opponent-directed credit; self/allied damage and unknown sources are excluded. `Amount` preserves the existing credit's precision and share. Each context exposes the original replay, damage, credit, application event, selected condition event, and state. Shared applications are filtered separately without redistributing excluded contributors' shares. For raw HP-loss totals, sum `DamageEvent.Amount` once per event instead of once per contributor.
+
+`SourceSideHas` checks the credited source's team in that replay, including when its Pokémon is benched. `TargetSideHas` checks the damaged team's conditions, and `FieldHas` checks global conditions such as `"Trick Room"`, `"Electric Terrain"`, or replay weather names such as `"RainDance"`. Names match without regard to case. Chain `Where` calls to combine conditions, or supply a predicate using `DamageContext.State` for other snapshot properties. These queries measure recorded condition presence rather than calculating a condition's causal damage bonus.
+
+`RankPlayers` combines a Pokémon's qualifying contributions across team stints, retains the contributing teams, and returns competition ranks using totals rounded to hundredths (ties sorted by species). The `Damage` value retains full precision. Pass games from the desired week range, match, or team to change the report's scope.
+
 Run the package-free regression checks with `dotnet run --project tests/DraftAnalyzer.Core.Tests`.

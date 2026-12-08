@@ -32,20 +32,26 @@ internal sealed class TestSeason : IDisposable
             """);
     }
 
-    public League Import(string events)
+    public League Import(string events, bool reverseSides = false)
     {
+        string coach1 = reverseSides ? "TestCoachBeta" : "TestCoachAlpha";
+        string coach2 = reverseSides ? "TestCoachAlpha" : "TestCoachBeta";
+        string p1a = reverseSides ? "Pidgey" : "Squirtle";
+        string p1b = reverseSides ? "Sandshrew" : "Psyduck";
+        string p2a = reverseSides ? "Squirtle" : "Pidgey";
+        string p2b = reverseSides ? "Psyduck" : "Sandshrew";
         for (int number = 1; number <= 2; number++)
         {
             File.WriteAllText(Path.Combine(matchDirectory, $"game-{number}.txt"), $$"""
                 |gametype|doubles
-                |player|p1|TestCoachAlpha
-                |player|p2|TestCoachBeta
+                |player|p1|{{coach1}}
+                |player|p2|{{coach2}}
                 |uhtml|bestof|<strong>Game {{number}}</strong>
                 |start
-                |switch|p1a: Squirtle|Squirtle|100/100
-                |switch|p1b: Psyduck|Psyduck|100/100
-                |switch|p2a: Pidgey|Pidgey|100/100
-                |switch|p2b: Sandshrew|Sandshrew|100/100
+                |switch|p1a: {{p1a}}|{{p1a}}|100/100
+                |switch|p1b: {{p1b}}|{{p1b}}|100/100
+                |switch|p2a: {{p2a}}|{{p2a}}|100/100
+                |switch|p2b: {{p2b}}|{{p2b}}|100/100
                 {{events}}
                 |win|TestCoachAlpha
                 """);
