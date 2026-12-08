@@ -48,6 +48,31 @@ Use `GetGames(week)`, `GetMatches(week)`, or their inclusive `(firstWeek, lastWe
 
 Membership queries work even without replays for that week. Use `player.GetTeam(week)`, `player.GetTeams(firstWeek, lastWeek)`, `team.GetRoster(week)`, or `team.GetRosters(firstWeek, lastWeek)`. A player's team is null during free agency. `League.GetWeek(week)` and `GetWeeks(firstWeek, lastWeek)` return roster, game, and match snapshots together.
 
+## Turn participation
+
+`TurnParticipation.PlayerTurns(games)` and `TeamTurns(games)` in `DraftAnalyzer.Core.Analytics` derive read-only participation records from each `TurnSnapshot.StartState`.
+
+- Each occupied slot at turn start contributes one player-turn, regardless of moves, misses, protection, or damage. A switch-out or faint during that turn retains its participation; an incoming Pokémon first counts at the next turn marker if still active.
+- Solo and duo describe ally presence at turn start. A mid-turn ally faint or replacement affects the next turn's classification. Position swaps retain player identity and update starting slots on the next turn.
+- Each occupied side contributes one team-turn, with `ActiveCount` of 1 or 2. An empty side contributes none. A duo team-turn contributes two player-turns; a solo team-turn contributes one.
+- Participation excludes setup events and rostered bench players. Teams come from the replay's historical rosters, independently of sorted matchup keys.
+
+```csharp
+var games = league.GetGames(1, 9);
+var playerTurns = TurnParticipation.PlayerTurns(games)
+    .Where(turn => turn.Player == league.Players["Squirtle"])
+    .ToArray();
+
+int activeTurns = playerTurns.Length;
+int soloTurns = playerTurns.Count(turn => turn.IsSolo);
+int duoTurns = playerTurns.Count(turn => turn.IsDuo);
+
+var teamTurns = TurnParticipation.TeamTurns(games)
+    .Where(turn => turn.Team.Code == "ALPHA");
+```
+
+Player records expose their player, historical team, slot, original active/ally snapshots, and shared `TeamTurn` record. Both record types link the original replay, turn, and starting state, allowing further queries by game, week, teammate, field condition, or HP. These are turn-start exposure counts; conditions and ally presence at the moment of a move or damage event remain available through the existing event snapshots.
+
 ## Damage tracking
 
 `BattleReplay.Moves` lists move uses, including moves that miss or deal no damage. Each `MoveAction` identifies its user, team, game, turn, and original `GameEvent`. The event's `Before` snapshot preserves the context when the move was used.

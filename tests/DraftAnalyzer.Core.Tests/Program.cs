@@ -12,7 +12,7 @@ var checks = new (string Name, Action Run)[]
     ("Setup damage and game boundaries", SetupDamage)
 }.Concat(EffectTrackingTests.Cases).Concat(ExplicitDamageOwnerTests.Cases)
     .Concat(PersistentMoveTests.Cases).Concat(StatusAttributionTests.Cases)
-    .Concat(DamageAnalyticsTests.Cases).ToArray();
+    .Concat(DamageAnalyticsTests.Cases).Concat(TurnParticipationTests.Cases).ToArray();
 
 foreach (var check in checks)
 {
@@ -27,7 +27,7 @@ foreach (var check in checks)
         return 1;
     }
 }
-Console.WriteLine($"All {checks.Length} damage tracking checks passed.");
+Console.WriteLine($"All {checks.Length} analyzer checks passed.");
 return 0;
 
 static BattleReplay FirstGame(League league) => league.GetGames(1)[0];
