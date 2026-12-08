@@ -4,6 +4,26 @@ namespace DraftAnalyzer.Core.Analytics;
 
 public static class DamageAnalytics
 {
+    public static CalculatedStat<Player> DamagePerTurn(IEnumerable<DamageContext> damage,
+        IEnumerable<PlayerTurnParticipation> turns)
+    {
+        ArgumentNullException.ThrowIfNull(damage);
+        ArgumentNullException.ThrowIfNull(turns);
+        var totals = damage.Where(context => context.Source is not null && context.SourceTeam is not null &&
+                context.SourceTeam != context.Damage.TargetTeam)
+            .GroupBy(context => context.Source!)
+            .ToDictionary(group => group.Key, group => group.Sum(context => context.Amount));
+        var counts = turns.GroupBy(turn => turn.Player)
+            .ToDictionary(group => group.Key, group => group.Count());
+
+        // These query-local lookups are built once, and preserve the existing credit shares.
+        return new CalculatedStat<Player>("Damage per active turn", "HP percentage points per active turn", player =>
+        {
+            int count = counts.GetValueOrDefault(player);
+            return count == 0 ? null : totals.GetValueOrDefault(player) / count;
+        });
+    }
+
     // Contributions preserve attribution and rounding, including shared delayed moves.
     // Unknown sources and damage to the source's own team are excluded.
     public static IEnumerable<DamageContext> OpponentDamage(IEnumerable<BattleReplay> games,

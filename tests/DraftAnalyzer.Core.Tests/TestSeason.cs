@@ -32,7 +32,7 @@ internal sealed class TestSeason : IDisposable
             """);
     }
 
-    public League Import(string events, bool reverseSides = false)
+    public League Import(string events, bool reverseSides = false, string? secondGameEvents = null)
     {
         string coach1 = reverseSides ? "TestCoachBeta" : "TestCoachAlpha";
         string coach2 = reverseSides ? "TestCoachAlpha" : "TestCoachBeta";
@@ -42,6 +42,7 @@ internal sealed class TestSeason : IDisposable
         string p2b = reverseSides ? "Psyduck" : "Sandshrew";
         for (int number = 1; number <= 2; number++)
         {
+            string gameEvents = number == 2 ? secondGameEvents ?? events : events;
             File.WriteAllText(Path.Combine(matchDirectory, $"game-{number}.txt"), $$"""
                 |gametype|doubles
                 |player|p1|{{coach1}}
@@ -52,7 +53,7 @@ internal sealed class TestSeason : IDisposable
                 |switch|p1b: {{p1b}}|{{p1b}}|100/100
                 |switch|p2a: {{p2a}}|{{p2a}}|100/100
                 |switch|p2b: {{p2b}}|{{p2b}}|100/100
-                {{events}}
+                {{gameEvents}}
                 |win|TestCoachAlpha
                 """);
         }

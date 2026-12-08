@@ -73,6 +73,29 @@ var teamTurns = TurnParticipation.TeamTurns(games)
 
 Player records expose their player, historical team, slot, original active/ally snapshots, and shared `TeamTurn` record. Both record types link the original replay, turn, and starting state, allowing further queries by game, week, teammate, field condition, or HP. These are turn-start exposure counts; conditions and ally presence at the moment of a move or damage event remain available through the existing event snapshots.
 
+## Calculated stats and qualifiers
+
+`CalculatedStat<T>` names a calculation function, its unit, and whether higher values rank first. `StatQualifier<T>` names an eligibility predicate. They can operate on players, teams, turns, or any other subject type; calculations capture their selected evidence without requiring an analyzer class for each model.
+
+The first calculated stat is **damage per active turn**: total credited opponent damage divided by turn-start participation. Its numerator includes direct, delayed, defensive, and residual damage, including damage credited after the source leaves the field. Self/allied damage and unknown sources are excluded. A participating Pokémon with no damage has a rate of zero; a Pokémon with no counted turns has an undefined (`null`) rate, even if it dealt damage after entering during a turn.
+
+```csharp
+var games = league.GetGames(1, 9);
+var damage = DamageAnalytics.OpponentDamage(games).ToArray();
+var turns = TurnParticipation.PlayerTurns(games).ToArray();
+
+var stat = DamageAnalytics.DamagePerTurn(damage, turns);
+var minimumTurns = TurnParticipation.MinimumPlayerTurns(turns, 10);
+var subjects = league.Players.Values.OrderBy(player => player.Species);
+var leaders = StatLeaderboard.Rank(subjects, stat, minimumTurns);
+```
+
+The stat and minimum-turn qualifier build query-local lookups once. `MinimumPlayerTurns` is inclusive: exactly ten selected turns qualifies. Supply the same selected participation records to the stat and qualifier so both use the intended denominator. The damage and turn collections define the numerator and denominator independently; conditional rates can deliberately select damage under a condition and either all active turns or a specified subset of turns.
+
+Custom stats and qualifiers are functions wrapped in metadata, for example `new StatQualifier<Player>("Species starts with S", player => player.Species.StartsWith('S'))`. Pass multiple qualifiers to `Rank` to require all of them. Qualification happens before scoring. Rankings omit undefined and non-finite values, retain genuine zeroes, and use competition ranks based on values rounded to hundredths. Equal displayed scores preserve the input subject order; order subjects by species for alphabetical ties. `StatLeaderboardEntry.Value` retains the full-precision result.
+
+Season and match rates divide combined damage by combined turns, rather than averaging game-level rates. Use the games from the desired league, team, match, or week range as input; when reporting an individual team's production, also restrict credits and participation to that historical team.
+
 ## Damage tracking
 
 `BattleReplay.Moves` lists move uses, including moves that miss or deal no damage. Each `MoveAction` identifies its user, team, game, turn, and original `GameEvent`. The event's `Before` snapshot preserves the context when the move was used.

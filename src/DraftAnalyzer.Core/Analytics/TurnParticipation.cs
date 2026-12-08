@@ -4,6 +4,17 @@ namespace DraftAnalyzer.Core.Analytics;
 
 public static class TurnParticipation
 {
+    public static StatQualifier<Player> MinimumPlayerTurns(IEnumerable<PlayerTurnParticipation> turns, int minimum)
+    {
+        ArgumentNullException.ThrowIfNull(turns);
+        if (minimum < 0)
+            throw new ArgumentOutOfRangeException(nameof(minimum));
+        var counts = turns.GroupBy(turn => turn.Player)
+            .ToDictionary(group => group.Key, group => group.Count());
+        return new StatQualifier<Player>($"At least {minimum} active turns",
+            player => counts.GetValueOrDefault(player) >= minimum);
+    }
+
     public static IEnumerable<TeamTurnParticipation> TeamTurns(IEnumerable<BattleReplay> games)
     {
         ArgumentNullException.ThrowIfNull(games);

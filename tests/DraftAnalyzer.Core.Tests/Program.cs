@@ -12,7 +12,8 @@ var checks = new (string Name, Action Run)[]
     ("Setup damage and game boundaries", SetupDamage)
 }.Concat(EffectTrackingTests.Cases).Concat(ExplicitDamageOwnerTests.Cases)
     .Concat(PersistentMoveTests.Cases).Concat(StatusAttributionTests.Cases)
-    .Concat(DamageAnalyticsTests.Cases).Concat(TurnParticipationTests.Cases).ToArray();
+    .Concat(DamageAnalyticsTests.Cases).Concat(TurnParticipationTests.Cases)
+    .Concat(CalculatedStatTests.Cases).ToArray();
 
 foreach (var check in checks)
 {
