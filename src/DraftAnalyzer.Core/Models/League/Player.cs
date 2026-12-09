@@ -16,6 +16,8 @@ public sealed class Player
     public Team? GetTeam(GameKey game) => Rosters.GetValueOrDefault(game)?.Team;
     public Team? GetTeam(int week) => league.GetPlayerTeam(Species, week);
 
+    public bool IsFreeAgent(int week) => GetTeam(week) is null;
+
     public IReadOnlyDictionary<int, Team?> GetTeams(int firstWeek, int lastWeek) =>
         league.GetPlayerTeams(Species, firstWeek, lastWeek);
 

@@ -48,6 +48,22 @@ Use `GetGames(week)`, `GetMatches(week)`, or their inclusive `(firstWeek, lastWe
 
 Membership queries work even without replays for that week. Use `player.GetTeam(week)`, `player.GetTeams(firstWeek, lastWeek)`, `team.GetRoster(week)`, or `team.GetRosters(firstWeek, lastWeek)`. A player's team is null during free agency. `League.GetWeek(week)` and `GetWeeks(firstWeek, lastWeek)` return roster, game, and match snapshots together.
 
+## Free agency
+
+`league.GetFreeAgents(week)` returns a read-only, species-sorted snapshot of known league players who are absent from every team's roster in that week. `player.IsFreeAgent(week)` checks the same weekly ownership. `league.GetWeek(week).FreeAgents` and the snapshots in `GetWeeks(firstWeek, lastWeek)` expose the pool alongside team rosters, including weeks without games.
+
+```csharp
+var available = league.GetFreeAgents(4);
+bool isAvailable = league.Players["Squirtle"].IsFreeAgent(4);
+var weeklyPool = league.GetWeek(4).FreeAgents;
+```
+
+The pool contains identities recorded in starting rosters or transactions, rather than a complete eligible Pokédex. After a later signing introduces a species to the registry, historical queries also identify it as unrostered before that signing. A captured pool or weekly snapshot retains the players known when it was created.
+
+Drops use `toTeam: null`; signings use `fromTeam: null`. Dropping a Pokémon retains its existing `Player`, earlier game rosters, damage credit, participation, and calculated stats. Signing it again with the same or a different team reuses that identity. Free agency is a week-specific membership status; it does not create a team, coach, or additional roster. Historical statistics retain the teams represented in those games.
+
+Transactions remain the source of roster changes. Replays are resolved against the roster for their week, so a currently unrostered Pokémon still parses in an earlier game where it belonged to a team. A replay species missing from that week's metadata requires a metadata correction rather than an inferred signing.
+
 ## Turn participation
 
 `TurnParticipation.PlayerTurns(games)` and `TeamTurns(games)` in `DraftAnalyzer.Core.Analytics` derive read-only participation records from each `TurnSnapshot.StartState`.

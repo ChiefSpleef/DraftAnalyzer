@@ -145,7 +145,10 @@ public sealed class League
             var rosters = teams.Values.ToDictionary(team => team.Code, team => GetRoster(team.Code, week),
                 StringComparer.OrdinalIgnoreCase);
             return new LeagueWeek(week,
-                new ReadOnlyDictionary<string, IReadOnlyList<Player>>(rosters), GetGames(week), GetMatches(week));
+                new ReadOnlyDictionary<string, IReadOnlyList<Player>>(rosters), GetGames(week), GetMatches(week))
+            {
+                FreeAgents = GetFreeAgents(week)
+            };
         }
     }
 
@@ -177,6 +180,21 @@ public sealed class League
             if (!players.TryGetValue(species, out Player? player))
                 throw new ArgumentException($"Unknown league player '{species}'.", nameof(species));
             return teams.Values.SingleOrDefault(team => GetRoster(team.Code, week).Contains(player));
+        }
+    }
+
+    // Known league identities outside every roster in the selected week.
+    // This is a snapshot of the tracked pool, rather than a complete species eligibility list.
+    public IReadOnlyList<Player> GetFreeAgents(int week)
+    {
+        if (week < 1)
+            throw new ArgumentOutOfRangeException(nameof(week), "Week must be positive.");
+        lock (syncRoot)
+        {
+            var rostered = weeklyRosters.Last(entry => entry.Key <= week).Value.Values
+                .SelectMany(roster => roster).ToHashSet();
+            return Array.AsReadOnly(players.Values.Where(player => !rostered.Contains(player))
+                .OrderBy(player => player.Species, StringComparer.OrdinalIgnoreCase).ToArray());
         }
     }
 
