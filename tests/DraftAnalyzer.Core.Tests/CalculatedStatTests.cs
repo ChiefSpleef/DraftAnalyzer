@@ -201,5 +201,17 @@ internal static class CalculatedStatTests
         var lower = StatLeaderboard.Rank(subjects, stat with { HigherIsBetter = false }, qualifier);
         Check(lower[0].Subject == "low" && lower[0].Rank == 1 && lower[1].Rank == 2 && lower[2].Rank == 2,
             "Lower-is-better ranking did not preserve competition ties.");
+        var ratio = new CalculatedStat<string>("Ratio", "KO / damage",
+            subject => subject == "A" ? .010051 : .010049, DecimalPlaces: 6);
+        var precise = StatLeaderboard.Rank(new[] { "B", "A" }, ratio);
+        Check(precise[0].Subject == "A" && precise[0].Rank == 1 && precise[1].Rank == 2,
+            "Ratio precision created false ties or reversed the ranking.");
+        foreach (int invalid in new[] { -1, 16 })
+        {
+            bool rejected = false;
+            try { StatLeaderboard.Rank(new[] { "A" }, ratio with { DecimalPlaces = invalid }); }
+            catch (ArgumentOutOfRangeException) { rejected = true; }
+            Check(rejected, "Unsupported stat precision was accepted.");
+        }
     }
 }

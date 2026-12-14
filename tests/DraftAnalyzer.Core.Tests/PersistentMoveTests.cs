@@ -68,7 +68,7 @@ internal static class PersistentMoveTests
     private static void CurseHistory()
     {
         using var season = new TestSeason();
-        foreach (string leaving in new[] { "|faint|p1a: Squirtle", "|switch|p1a: Eevee|Eevee|100/100" })
+        foreach (string leaving in new[] { "|move|p1a: Squirtle|Memento|p2a: Pidgey\n|faint|p1a: Squirtle", "|switch|p1a: Eevee|Eevee|100/100" })
         {
             BattleReplay game = Game(season, $"""
                 |turn|1
@@ -257,6 +257,7 @@ internal static class PersistentMoveTests
             |-damage|p2a: Pidgey|90/100|[from] move: Fire Spin|[partiallytrapped]
             |-damage|p2a: Pidgey|65/100|[from] Curse
             |-damage|p2b: Sandshrew|90/100|[from] move: Fire Spin|[partiallytrapped]
+            |move|p1b: Psyduck|Memento|p2a: Pidgey
             |faint|p1b: Psyduck
             |turn|3
             |-damage|p2a: Pidgey|40/100|[from] Curse

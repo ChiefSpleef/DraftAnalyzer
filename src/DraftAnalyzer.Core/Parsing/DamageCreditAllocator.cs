@@ -12,7 +12,7 @@ internal static class DamageCreditAllocator
             (double)Math.Round((decimal)damage.Amount / contributions.Length, 2, MidpointRounding.AwayFromZero);
         damage.Credits = Array.AsReadOnly(contributions.Select(contribution => new DamageCredit(share,
             contribution.Contributor.Move ?? contribution.Effect.Move, contribution.Effect,
-            Contributor: contribution.Contributor)).ToArray());
+            Contributor: contribution.Contributor) { Fraction = 1.0 / contributions.Length }).ToArray());
         foreach (DamagingEffect effect in contributions.Select(contribution => contribution.Effect)
             .Concat(contributions.SelectMany(contribution => contribution.Contributor.OriginEffects)).Distinct())
             effect.AddDamage(damage);

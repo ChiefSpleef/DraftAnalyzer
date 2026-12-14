@@ -64,6 +64,17 @@ Drops use `toTeam: null`; signings use `fromTeam: null`. Dropping a Pokémon ret
 
 Transactions remain the source of roster changes. Replays are resolved against the roster for their week, so a currently unrostered Pokémon still parses in an earlier game where it belonged to a team. A replay species missing from that week's metadata requires a metadata correction rather than an inferred signing.
 
+Pokémon leaderboards display affiliation at the selected range's **final week**. Use `LeaderboardLabels.Affiliation(player, lastWeek)` to get that week's team code or `"FA"`. For example, a player dropped in week 3 shows its old team on a weeks 1–2 report and FA on a weeks 1–3 report. A later signing updates subsequent ranges to the new team. Pass the requested final week explicitly, including when that week has no games or qualifying damage.
+
+Apply this same display rule to both total-damage and calculated-stat rows:
+
+```csharp
+string damageLabel = LeaderboardLabels.Affiliation(damageEntry.Player, lastWeek);
+string statLabel = LeaderboardLabels.Affiliation(statEntry.Subject, lastWeek);
+```
+
+Affiliation labels describe roster membership as of the report cutoff. `DamageCredit.SourceTeam`, participation teams, and `DamageLeaderboardEntry.Teams` retain the original contributing teams for attribution and audits; team totals continue to sum the contributions made while representing each team.
+
 ## Turn participation
 
 `TurnParticipation.PlayerTurns(games)` and `TeamTurns(games)` in `DraftAnalyzer.Core.Analytics` derive read-only participation records from each `TurnSnapshot.StartState`.
@@ -91,7 +102,7 @@ Player records expose their player, historical team, slot, original active/ally 
 
 ## Calculated stats and qualifiers
 
-`CalculatedStat<T>` names a calculation function, its unit, and whether higher values rank first. `StatQualifier<T>` names an eligibility predicate. They can operate on players, teams, turns, or any other subject type; calculations capture their selected evidence without requiring an analyzer class for each model.
+`CalculatedStat<T>` names a calculation function, its unit, whether higher values rank first, and its ranking/display precision (`DecimalPlaces`, default 2, valid range 0–15). Ratios such as KOs per damage can select six decimal places to avoid false ties. `StatQualifier<T>` names an eligibility predicate. They can operate on players, teams, turns, or any other subject type; calculations capture their selected evidence without requiring an analyzer class for each model.
 
 The first calculated stat is **damage per active turn**: total credited opponent damage divided by turn-start participation. Its numerator includes direct, delayed, defensive, and residual damage, including damage credited after the source leaves the field. Self/allied damage and unknown sources are excluded. A participating Pokémon with no damage has a rate of zero; a Pokémon with no counted turns has an undefined (`null`) rate, even if it dealt damage after entering during a turn.
 
@@ -108,9 +119,27 @@ var leaders = StatLeaderboard.Rank(subjects, stat, minimumTurns);
 
 The stat and minimum-turn qualifier build query-local lookups once. `MinimumPlayerTurns` is inclusive: exactly ten selected turns qualifies. Supply the same selected participation records to the stat and qualifier so both use the intended denominator. The damage and turn collections define the numerator and denominator independently; conditional rates can deliberately select damage under a condition and either all active turns or a specified subset of turns.
 
-Custom stats and qualifiers are functions wrapped in metadata, for example `new StatQualifier<Player>("Species starts with S", player => player.Species.StartsWith('S'))`. Pass multiple qualifiers to `Rank` to require all of them. Qualification happens before scoring. Rankings omit undefined and non-finite values, retain genuine zeroes, and use competition ranks based on values rounded to hundredths. Equal displayed scores preserve the input subject order; order subjects by species for alphabetical ties. `StatLeaderboardEntry.Value` retains the full-precision result.
+Custom stats and qualifiers are functions wrapped in metadata, for example `new StatQualifier<Player>("Species starts with S", player => player.Species.StartsWith('S'))`. Pass multiple qualifiers to `Rank` to require all of them. Qualification happens before scoring. Rankings omit undefined and non-finite values, retain genuine zeroes, and use competition ranks based on values rounded to the stat's `DecimalPlaces`. Equal displayed scores preserve the input subject order; order subjects by species for alphabetical ties. `StatLeaderboardEntry.Value` retains the full-precision result.
 
 Season and match rates divide combined damage by combined turns, rather than averaging game-level rates. Use the games from the desired league, team, match, or week range as input; when reporting an individual team's production, also restrict credits and participation to that historical team.
+
+For custom combinations, select the evidence first and capture lookups in calculation and qualifier functions:
+
+```csharp
+var games = league.GetGames(5, 7);
+var d = DamageAnalytics.OpponentDamage(games).ToLookup(context => context.Source!);
+var k = KnockoutAnalytics.OpponentKnockouts(games).ToLookup(context => context.Source!);
+double Damage(Player player) => d[player].Sum(context => context.Amount);
+double KOs(Player player) => k[player].Sum(context => context.Amount);
+
+var ratio = new CalculatedStat<Player>("KOs per damage", "KO / HP percentage point",
+    player => Damage(player) == 0 ? null : KOs(player) / Damage(player), DecimalPlaces: 6);
+var ranked = StatLeaderboard.Rank(league.Players.Values.OrderBy(player => player.Species), ratio,
+    new StatQualifier<Player>("At least 50 damage", player => Damage(player) >= 50),
+    new StatQualifier<Player>("At least 1 KO", player => KOs(player) >= 1));
+```
+
+`DamageConditions.FieldHas(FieldEffectKind.Terrain)` selects the union of all active terrains. Apply it to damage contexts and to `ko.DamageContext` for KO contexts, then calculate Basic Output as `100 * KOs(player) + Damage(player)`. The default `Dealt` timing measures events occurring during terrain; it does not assert that terrain boosted them. Replaced terrains do not double-count an event. Use the selected range's final week for affiliation labels (week 7 above).
 
 ## Damage tracking
 
@@ -142,6 +171,39 @@ double damageTaken = game.Damage
 Damage taken includes recorded recoil, status, weather, and other tagged HP loss. Healing and `-sethp` announcements update HP snapshots without creating damage records. Benched HP and damage to substitutes are not measured by the current active-HP model. The measurements retain the precision available in the replay; rounded public HP cannot reveal exact HP loss. Setup damage uses turn 0.
 
 `DamageEvent.IsSelfInflicted` distinguishes known self-caused loss. A resolved `[of]` owner equal to the damaged Pokémon is self-inflicted, including an unfamiliar cause. Without an owner tag, Life Orb, recoil, Dry Skin, and High Jump Kick crash damage are recognized as self-inflicted and receive no new offensive credit. Explicit ownership overrides this cause classification. Self-owned and allied contributions are excluded by the opponent-damage query above. `UnattributedAmount` still measures damage with no assigned source, so use `!hit.IsSelfInflicted` when reviewing losses whose source needs investigation rather than intentionally excluded self damage.
+
+## Faints and knockout credit
+
+`BattleReplay.Faints` records each explicit faint announcement, its victim and historical team, original event, confirmed lethal `Damage` when available, and `Credits`. Deaths count known victims once per announcement, including self-inflicted and friendly-fire faints; a revived Pokémon can faint again. Reaching zero HP without a faint announcement or ending a battle creates no additional deaths.
+
+The confirmed lethal damage's sources receive the KO. Earlier damage earns no finisher credit. `KnockoutCredit.DamageCredit` preserves the original source, move and effect evidence. Shared KO amounts use `DamageCredit.Fraction`, the causal allocation before HP rounding: two equal contributors receive half each, while a setter responsible for two of three Spikes layers receives two thirds. KO fractions retain full precision even when the original damage amounts round to zero. Parent and child effect histories do not create additional KOs.
+
+```csharp
+var games = league.GetGames(1, 9);
+var kos = KnockoutAnalytics.OpponentKnockouts(games).ToArray();
+var stat = KnockoutAnalytics.TotalKnockouts(kos);
+var nonzero = new StatQualifier<Player>("Positive KO credit", player => stat.Calculate(player) > 0);
+var leaders = StatLeaderboard.Rank(
+    league.Players.Values.OrderBy(player => player.Species), stat, nonzero);
+var deaths = KnockoutAnalytics.Deaths(games);
+```
+
+Overall KO credit includes direct, delayed and indirect damage. `DamageScope.Direct` selects immediate and delayed attacks. Defensive KOs mirror damage ownership, including Rocky Helmet, Rough Skin, Iron Barbs, Spiky Shield, Aftermath, Jaboca Berry and Rowap Berry; filter with `ko.IsDefensive`. Unfamiliar explicitly owned damage still receives KO credit, with defensive categorization limited to recognized reaction causes.
+
+`OpponentKnockouts` excludes self and allied credit. `FriendlyKnockouts` exposes allied credit separately, excluding self credit. Recoil, Life Orb, Dry Skin and High Jump Kick crashes are self-inflicted deaths without opponent credit. Confirmed self-sacrificing move context also handles Final Gambit, Explosion, Self-Destruct, Misty Explosion, Memento, Healing Wish and Lunar Dance without a separate HP-loss announcement. A failed move does not establish a sacrifice.
+
+Faint attribution is resolved after delayed damage credit is complete. Matching requires a pending lethal loss for that victim, invalidated by healing, HP setting, switching, or a turn boundary. An unexplained faint or partially unknown damage source adds `UnattributedKnockout` for manual review; an unresolved victim adds `UnresolvedFaintTarget`. Such announcements remain in the model. Special causes without confirmed evidence are not assigned to an earlier unrelated attacker.
+
+KO filters reuse the damage context and `ConditionTiming` settings. `Dealt` checks the lethal HP-loss event; `Applied` checks the originating attack/effect application. For example:
+
+```csharp
+var underTailwind = DamageConditions.SourceSideHas("Tailwind");
+var selected = KnockoutAnalytics.OpponentKnockouts(
+        games, DamageScope.Direct, ConditionTiming.Applied)
+    .Where(ko => underTailwind(ko.DamageContext));
+```
+
+Use `LeaderboardLabels.Affiliation(entry.Subject, lastWeek)` for the displayed team/FA label while historical source teams retain the original KO attribution.
 
 ## Persistent damage effects
 

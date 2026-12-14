@@ -91,7 +91,7 @@ internal static class ExplicitDamageOwnerTests
         using var season = new TestSeason();
         foreach (string departure in new[]
         {
-            "|faint|p2a: Pidgey",
+            "|move|p2a: Pidgey|Memento|p1a: Squirtle\n|faint|p2a: Pidgey",
             "|switch|p2a: Magnemite|Magnemite|100/100",
             "|swap|p2a: Pidgey|1"
         })

@@ -44,6 +44,7 @@ internal static class StatusAttributionTests
             |move|p1a: Squirtle|Hurricane|p2a: Pidgey
             |-damage|p2a: Pidgey|80/100
             |-start|p2a: Pidgey|confusion
+            |move|p1a: Squirtle|Memento|p2a: Pidgey
             |faint|p1a: Squirtle
             |turn|2
             |move|p1b: Psyduck|Splash|p1b: Psyduck

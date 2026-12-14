@@ -233,13 +233,19 @@ internal static class ReplayParser
         if (!finished)
             throw Error("The replay has no final result.");
 
-        return new BattleReplay(game!, roster1!, roster2!, turns.AsReadOnly(), winner)
+        var replay = new BattleReplay(game!, roster1!, roster2!, turns.AsReadOnly(), winner)
         {
             SetupEvents = setup.AsReadOnly(),
             Moves = damageTracker!.Moves,
             Damage = damageTracker.Damage,
             DamagingEffects = damageTracker.Effects,
             ReviewIssues = damageTracker.ReviewIssues
+        };
+        var faintTracking = FaintTracker.Track(replay);
+        return replay with
+        {
+            Faints = faintTracking.Faints,
+            ReviewIssues = Array.AsReadOnly(replay.ReviewIssues.Concat(faintTracking.Issues).ToArray())
         };
 
         void FinishTurn()
