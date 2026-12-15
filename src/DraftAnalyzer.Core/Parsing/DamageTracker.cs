@@ -8,6 +8,7 @@ internal sealed class DamageTracker
     private readonly DamagingEffectTracker effects;
     private readonly List<MoveAction> moves = new();
     private readonly List<DamageEvent> damage = new();
+    private readonly List<SubstituteHit> substituteHits = new();
     private MoveAction? currentMove;
 
     public DamageTracker(GameRoster roster1, GameRoster roster2)
@@ -18,6 +19,7 @@ internal sealed class DamageTracker
 
     public IReadOnlyList<MoveAction> Moves => moves.AsReadOnly();
     public IReadOnlyList<DamageEvent> Damage => damage.AsReadOnly();
+    public IReadOnlyList<SubstituteHit> SubstituteHits => substituteHits.AsReadOnly();
     public IReadOnlyList<DamagingEffect> Effects => effects.Effects;
     public IReadOnlyList<ReplayReviewIssue> ReviewIssues => effects.ReviewIssues;
 
@@ -49,6 +51,16 @@ internal sealed class DamageTracker
             case "-damage":
                 TrackDamage(gameEvent, turn);
                 break;
+            case "-activate" when gameEvent.Arguments.Count > 2 &&
+                ReplayParticipants.Name(gameEvent.Arguments[1]) == "Substitute" &&
+                gameEvent.Arguments.Skip(2).Contains("[damage]"):
+                TrackSubstituteHit(gameEvent, turn, breaksSubstitute: false);
+                break;
+            case "-end" when gameEvent.Arguments.Count > 1 &&
+                ReplayParticipants.Name(gameEvent.Arguments[1]) == "Substitute" &&
+                !gameEvent.Arguments.Contains("[silent]"):
+                TrackSubstituteHit(gameEvent, turn, breaksSubstitute: true);
+                break;
             case "-end" when gameEvent.Arguments.Count > 1 &&
                 DelayedMoveTracker.IsDelayed(ReplayParticipants.Name(gameEvent.Arguments[1])):
                 currentMove = null;
@@ -68,6 +80,14 @@ internal sealed class DamageTracker
                 effects.Complete(turn, gameEvent);
                 break;
         }
+    }
+
+    private void TrackSubstituteHit(GameEvent gameEvent, int turn, bool breaksSubstitute)
+    {
+        if (currentMove is not null &&
+            ReplayParticipants.Active(gameEvent.Before, gameEvent.Arguments[0]) is { } target)
+            substituteHits.Add(new SubstituteHit(participants.Game, turn, gameEvent, currentMove,
+                target.Player, participants.TeamFor(gameEvent.Arguments[0]), breaksSubstitute));
     }
 
     private void TrackDamage(GameEvent gameEvent, int turn)

@@ -238,6 +238,7 @@ internal static class ReplayParser
             SetupEvents = setup.AsReadOnly(),
             Moves = damageTracker!.Moves,
             Damage = damageTracker.Damage,
+            SubstituteHits = damageTracker.SubstituteHits,
             DamagingEffects = damageTracker.Effects,
             ReviewIssues = damageTracker.ReviewIssues
         };

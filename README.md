@@ -141,6 +141,36 @@ var ranked = StatLeaderboard.Rank(league.Players.Values.OrderBy(player => player
 
 `DamageConditions.FieldHas(FieldEffectKind.Terrain)` selects the union of all active terrains. Apply it to damage contexts and to `ko.DamageContext` for KO contexts, then calculate Basic Output as `100 * KOs(player) + Damage(player)`. The default `Dealt` timing measures events occurring during terrain; it does not assert that terrain boosted them. Replaced terrains do not double-count an event. Use the selected range's final week for affiliation labels (week 7 above).
 
+## Offensive rating
+
+`OffensiveAnalytics.Contributions(games)` derives offensive components from existing opponent damage/KO credits and confirmed substitute hits. `OffensiveOutput.Points` applies this formula:
+
+```text
+Damage + 60*KOs + 5*Hits + 15*FullHpBreaks + 5*SubstituteHits + 20*SubstituteBreaks
+```
+
+Damage uses HP percentage points and includes direct, delayed, defensive and residual damage. Ordinary hit and full-HP break bonuses apply only to direct attacks, including delayed attacks at impact. Each repeated hit and spread target counts separately. A full-HP break is observed HP changing from 100 to below 100; a lethal full-HP hit also earns its hit, break and KO points. A zero-observed-loss direct hit earns hit points, but no break bonus. Shared attacks split hit/break bonuses using the original causal fractions, preserving one total hit/break per target. Friendly and self-inflicted output is excluded.
+
+`BattleReplay.SubstituteHits` records each confirmed substitute-damage or break announcement, with its current move, target and original event. A substitute hit earns 5 points; a breaking hit earns 25 total. These replace ordinary HP-hit bonuses for that strike and invent no hidden HP damage. Blocked status moves, silent removal, and Ice Face activation earn no points. The existing action-boundary rules prevent stale move attribution.
+
+`OffensiveAnalytics.PlayerTurns(games)` assigns every contribution to each Pokémon on its source team's field **at the scoring event**, so both allies receive the combined output. A switching-out Pokémon receives only output before departure; the incoming Pokémon receives output after arrival. Residual or delayed output from an off-field source benefits its side's current occupants. KO output uses the lethal HP-loss snapshot, even if the faint announcement occurs later. Solo occupants receive the same side output without an absent ally being invented.
+
+For this metric, a denominator turn means **any on-field presence**: a Pokémon present at the start or in any event snapshot receives one game/turn record, including incoming and departing Pokémon and replacements between turn markers. It receives zero points for parts of the turn spent off the field. Slot swaps or re-entry do not duplicate the turn. This differs from the existing `TurnParticipation` turn-start denominator; those records retain their original definition.
+
+```csharp
+var games = league.GetGames(1, 9);
+var turns = OffensiveAnalytics.PlayerTurns(games);
+var counts = turns.GroupBy(turn => turn.Player)
+    .ToDictionary(group => group.Key, group => group.Count());
+var stat = OffensiveAnalytics.Rating(turns);
+var leaders = StatLeaderboard.Rank(
+    league.Players.Values.OrderBy(player => player.Species), stat,
+    new StatQualifier<Player>("At least 20 on-field turns",
+        player => counts.GetValueOrDefault(player) >= 20));
+```
+
+Rating is summed combined output divided by summed presence turns. Qualifiers are inclusive; zero-output participants retain zero ratings and players with no turns have an undefined rating. `PlayerTurns(games, selectedContributions)` also supports selecting production before joining it to the same presence denominator. Contributions preserve causal ownership and original events, while `PlayerOffensiveTurn` exposes the original replay/turn, historical team, player, and all six credited components for inspection.
+
 ## Damage tracking
 
 `BattleReplay.Moves` lists move uses, including moves that miss or deal no damage. Each `MoveAction` identifies its user, team, game, turn, and original `GameEvent`. The event's `Before` snapshot preserves the context when the move was used.

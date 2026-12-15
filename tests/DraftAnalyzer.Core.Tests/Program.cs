@@ -15,7 +15,7 @@ var checks = new (string Name, Action Run)[]
     .Concat(DamageAnalyticsTests.Cases).Concat(TurnParticipationTests.Cases)
     .Concat(CalculatedStatTests.Cases).Concat(FreeAgentTests.Cases)
     .Concat(LeaderboardLabelTests.Cases).Concat(KnockoutTests.Cases)
-    .Concat(CustomStatCompositionTests.Cases).ToArray();
+    .Concat(CustomStatCompositionTests.Cases).Concat(OffensiveRatingTests.Cases).ToArray();
 
 foreach (var check in checks)
 {
