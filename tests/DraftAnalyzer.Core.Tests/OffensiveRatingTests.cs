@@ -26,8 +26,8 @@ internal static class OffensiveRatingTests
         Check(Math.Abs(expected - actual) < 1e-9, $"Expected {expected}, got {actual}.");
 
     private static BattleReplay Game(TestSeason season, string events) => season.Import(events).GetGames(1)[0];
-    private static OffensiveOutput Total(IEnumerable<OffensiveContribution> contributions) =>
-        contributions.Aggregate(OffensiveOutput.Zero, (sum, contribution) => sum + contribution.Output);
+    private static BattleOutput Total(IEnumerable<OutputContribution> contributions) =>
+        contributions.Aggregate(BattleOutput.Zero, (sum, contribution) => sum + contribution.Output);
 
     private static void HitScoring()
     {
@@ -43,7 +43,7 @@ internal static class OffensiveRatingTests
             |move|p1b: Psyduck|Water Gun|p2b: Sandshrew
             |-damage|p2b: Sandshrew|80/100
             """);
-        OffensiveOutput total = Total(OffensiveAnalytics.Contributions([game]));
+        BattleOutput total = Total(OffensiveAnalytics.Contributions([game]));
         Near(120, total.Damage);
         Near(1, total.Knockouts);
         Near(4, total.Hits);
@@ -74,7 +74,7 @@ internal static class OffensiveRatingTests
         Check(game.SubstituteHits.All(hit => ReferenceEquals(hit.Move, game.Moves.Single()) &&
             game.Turns[0].Events.Any(gameEvent => ReferenceEquals(gameEvent, hit.Event))), "Substitute evidence was copied.");
         Near(20, game.Damage.Sum(damage => damage.Amount));
-        OffensiveOutput total = Total(OffensiveAnalytics.Contributions([game]));
+        BattleOutput total = Total(OffensiveAnalytics.Contributions([game]));
         Near(20, total.Damage);
         Near(1, total.Hits);
         Near(1, total.Breaks);
@@ -137,7 +137,7 @@ internal static class OffensiveRatingTests
         Near(30, Points("Squirtle", 2));
         Near(0, Points("Eevee", 2));
         Near(30, Points("Psyduck", 2));
-        var noContributions = OffensiveAnalytics.PlayerTurns([game], Array.Empty<OffensiveContribution>());
+        var noContributions = OffensiveAnalytics.PlayerTurns([game], Array.Empty<OutputContribution>());
         Check(noContributions.Count == 10 && noContributions.All(turn => turn.Points == 0),
             "Filtering production changed the participation denominator.");
     }
@@ -178,7 +178,7 @@ internal static class OffensiveRatingTests
             |faint|p2b: Sandshrew
             """);
         var contributions = OffensiveAnalytics.Contributions([game]).ToArray();
-        OffensiveOutput total = Total(contributions);
+        BattleOutput total = Total(contributions);
         Near(200, total.Damage);
         Near(2, total.Hits);
         Near(2, total.Breaks);
@@ -208,7 +208,7 @@ internal static class OffensiveRatingTests
             |-damage|p2a: Pidgey|0 fnt|[from] psn
             |faint|p2a: Pidgey
             """);
-        OffensiveOutput alpha = Total(OffensiveAnalytics.Contributions([game]).Where(entry => entry.SourceTeam.Code == "ALPHA"));
+        BattleOutput alpha = Total(OffensiveAnalytics.Contributions([game]).Where(entry => entry.SourceTeam.Code == "ALPHA"));
         Near(90, alpha.Damage); // 20 Helmet + 5 poison + 65 poison.
         Near(1, alpha.Knockouts);
         Near(0, alpha.Hits);

@@ -143,7 +143,7 @@ var ranked = StatLeaderboard.Rank(league.Players.Values.OrderBy(player => player
 
 ## Offensive rating
 
-`OffensiveAnalytics.Contributions(games)` derives offensive components from existing opponent damage/KO credits and confirmed substitute hits. `OffensiveOutput.Points` applies this formula:
+`OffensiveAnalytics.Contributions(games)` derives offensive components from existing opponent damage/KO credits and confirmed substitute hits. `BattleOutput.Points` applies this formula:
 
 ```text
 Damage + 60*KOs + 5*Hits + 15*FullHpBreaks + 5*SubstituteHits + 20*SubstituteBreaks
@@ -169,7 +169,25 @@ var leaders = StatLeaderboard.Rank(
         player => counts.GetValueOrDefault(player) >= 20));
 ```
 
-Rating is summed combined output divided by summed presence turns. Qualifiers are inclusive; zero-output participants retain zero ratings and players with no turns have an undefined rating. `PlayerTurns(games, selectedContributions)` also supports selecting production before joining it to the same presence denominator. Contributions preserve causal ownership and original events, while `PlayerOffensiveTurn` exposes the original replay/turn, historical team, player, and all six credited components for inspection.
+Rating is summed combined output divided by summed presence turns. Qualifiers are inclusive; zero-output participants retain zero ratings and players with no turns have an undefined rating. `PlayerTurns(games, selectedContributions)` also supports selecting production before joining it to the same presence denominator. Contributions preserve causal ownership and original events, while `PlayerOutputTurn` exposes the original replay/turn, historical team, player, and all six credited components for inspection.
+
+## Defensive rating
+
+`DefensiveAnalytics` mirrors the offensive calculation using exactly the same `OutputContribution` evidence and `BattleOutput` weights. It assigns each contribution to its **target team's** on-field pair at the original scoring event. Damage, KO credit, hits, full-HP breaks, and Substitute hits/breaks become output allowed. A lethal hit's snapshot includes its victim, so the KO penalty reaches the victim and its then-current ally; a replacement does not inherit it. Receiving a Rocky Helmet or other opponent-owned reaction counts as allowance, just as dealing it counts as offensive output. Self-inflicted, friendly-fire and unattributed loss remain excluded on both sides.
+
+```csharp
+var games = league.GetGames(1, 9);
+var turns = DefensiveAnalytics.PlayerTurns(games);
+var counts = turns.GroupBy(turn => turn.Player)
+    .ToDictionary(group => group.Key, group => group.Count());
+var leaders = StatLeaderboard.Rank(
+    league.Players.Values.OrderBy(player => player.Species),
+    DefensiveAnalytics.Rating(turns),
+    new StatQualifier<Player>("At least 20 on-field turns",
+        player => counts.GetValueOrDefault(player) >= 20));
+```
+
+Defensive rating is combined output allowed divided by the same any-presence turn denominator used for offense, with **lower values ranking better**. `PlayerTurns(games, selectedContributions)` supports scoped allowance without changing the denominator. Both perspectives share one scoring and presence implementation; only the credited team and ranking direction differ. The neutral `BattleOutput`, `OutputContribution`, and `PlayerOutputTurn` records expose the original source, target, event, component totals and turn evidence.
 
 ## Damage tracking
 
