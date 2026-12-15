@@ -212,6 +212,21 @@ var leaders = StatLeaderboard.Rank(
 
 Subtract full-precision values before rounding the final rate. With the shared denominator, this equals `(total output produced - total output allowed) / presence turns`. Positive, zero and negative ratings are valid; if either component is undefined, net rating is undefined. Season and week-range results use the combined totals, rather than averaging individual game rates.
 
+## Pace
+
+Pace is **offensive rating plus defensive rating**, measuring combined output produced and allowed per on-field presence turn. Higher values indicate more activity in both directions. Using the same `offense`, `defense`, selected games, and presence `counts` as above:
+
+```csharp
+var pace = new CalculatedStat<Player>("Pace", "output points per on-field turn",
+    player => offense.Calculate(player) + defense.Calculate(player));
+var fastest = StatLeaderboard.Rank(
+    league.Players.Values.OrderBy(player => player.Species), pace,
+    new StatQualifier<Player>("At least 20 on-field turns",
+        player => counts.GetValueOrDefault(player) >= 20));
+```
+
+With the shared denominator, this equals `(total output produced + total output allowed) / presence turns`. Add full-precision rates before rounding; if either is undefined, Pace is undefined. Zero is a valid rate. Live-pair credit, weights, affiliation cutoff and the inclusive twenty-turn minimum follow the other ratings. No new parser facts or counters are required.
+
 ## Damage tracking
 
 `BattleReplay.Moves` lists move uses, including moves that miss or deal no damage. Each `MoveAction` identifies its user, team, game, turn, and original `GameEvent`. The event's `Before` snapshot preserves the context when the move was used.
