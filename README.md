@@ -189,6 +189,29 @@ var leaders = StatLeaderboard.Rank(
 
 Defensive rating is combined output allowed divided by the same any-presence turn denominator used for offense, with **lower values ranking better**. `PlayerTurns(games, selectedContributions)` supports scoped allowance without changing the denominator. Both perspectives share one scoring and presence implementation; only the credited team and ranking direction differ. The neutral `BattleOutput`, `OutputContribution`, and `PlayerOutputTurn` records expose the original source, target, event, component totals and turn evidence.
 
+## Net rating
+
+Net rating is **offensive rating minus defensive rating**, with higher values ranking better. Both components must use the same selected games, contributions, and any-presence denominator. It is a calculated-stat function, requiring no additional parser facts or counters:
+
+```csharp
+var games = league.GetGames(1, 9);
+var contributions = OffensiveAnalytics.Contributions(games).ToArray();
+var produced = OffensiveAnalytics.PlayerTurns(games, contributions);
+var allowed = DefensiveAnalytics.PlayerTurns(games, contributions);
+var offense = OffensiveAnalytics.Rating(produced);
+var defense = DefensiveAnalytics.Rating(allowed);
+var net = new CalculatedStat<Player>("Net rating", "points per on-field turn",
+    player => offense.Calculate(player) - defense.Calculate(player));
+var counts = produced.GroupBy(turn => turn.Player)
+    .ToDictionary(group => group.Key, group => group.Count());
+var leaders = StatLeaderboard.Rank(
+    league.Players.Values.OrderBy(player => player.Species), net,
+    new StatQualifier<Player>("At least 20 on-field turns",
+        player => counts.GetValueOrDefault(player) >= 20));
+```
+
+Subtract full-precision values before rounding the final rate. With the shared denominator, this equals `(total output produced - total output allowed) / presence turns`. Positive, zero and negative ratings are valid; if either component is undefined, net rating is undefined. Season and week-range results use the combined totals, rather than averaging individual game rates.
+
 ## Damage tracking
 
 `BattleReplay.Moves` lists move uses, including moves that miss or deal no damage. Each `MoveAction` identifies its user, team, game, turn, and original `GameEvent`. The event's `Before` snapshot preserves the context when the move was used.
